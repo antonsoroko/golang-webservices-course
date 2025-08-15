@@ -76,7 +76,7 @@ func FastSearch(out io.Writer) {
 		}
 
 		//log.Println("Android and MSIE user:", user.Name,  user.Email)
-		email := strings.Replace(user.Email, "@", " [at] ", -1)
+		email := strings.ReplaceAll(user.Email, "@", " [at] ")
 		_, err = fmt.Fprintf(out, "[%d] %s <%s>\n", i, user.Name, email)
 		if err != nil {
 			//log.Printf("failed to write to %v: %s <%s>", out, user["name"], email)

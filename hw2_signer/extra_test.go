@@ -9,7 +9,6 @@ import (
 
 /*
 	Тест, предложенный одним из учащихся курса, Ilya Boltnev
-	https://www.coursera.org/learn/golang-webservices-1/discussions/weeks/2/threads/kI2PR_XtEeeWKRIdN7jcig
 
 	В чем его преимущество по сравнению с TestPipeline?
 	1. Он проверяет то, что все функции действительно выполнились

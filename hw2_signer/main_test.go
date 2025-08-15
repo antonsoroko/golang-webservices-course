@@ -13,8 +13,14 @@ import (
 /*
 это тест на проверку того что у нас это действительно конвейер
 неправильное поведение: накапливать результаты выполнения одной функции, а потом слать их в следующую.
-	это не похволяет запускать на конвейере бесконечные задачи
+это не позволяет запускать на конвейере бесконечные задачи
 правильное поведение: обеспечить беспрепятственный поток
+*/
+/*
+This test checks that you in fact implemented a pipeline and not accumulating all results (until the input
+is exhausted) and only then passing it to next function in pipeline. This is a wrong approach! It will not
+allow to work with tasks that requires input of undefined length. You need to pass the computed result of
+the function to the next function in pipeline as soon as it is ready.
 */
 func TestPipeline(t *testing.T) {
 
@@ -29,6 +35,13 @@ func TestPipeline(t *testing.T) {
 			// если вы накапливаете значения, то пока вся функция не отрабоатет - дальше они не пойдут
 			// тут я проверяю, что счетчик увеличился в следующей функции
 			// это значит что туда дошло значение прежде чем текущая функция отработала
+
+			// Here is a gist of this test:
+			// If you are accumulating values instead of implementing a pipeline, you are not passing values to the
+			// next funcion before your current function is finished. That is what I am checking: counter
+			// should increase in next function (meaning that values are going there) before current function
+			// finished its execution.
+
 			if currRecieved == 0 {
 				ok = false
 			}
@@ -48,12 +61,17 @@ func TestPipeline(t *testing.T) {
 func TestSigner(t *testing.T) {
 
 	testExpected := "1173136728138862632818075107442090076184424490584241521304_1696913515191343735512658979631549563179965036907783101867_27225454331033649287118297354036464389062965355426795162684_29568666068035183841425683795340791879727309630931025356555_3994492081516972096677631278379039212655368881548151736_4958044192186797981418233587017209679042592862002427381542_4958044192186797981418233587017209679042592862002427381542"
-	//testExpected := "29568666068035183841425683795340791879727309630931025356555_4958044192186797981418233587017209679042592862002427381542"
 	testResult := "NOT_SET"
 
 	// это небольшая защита от попыток не вызывать мои функции расчета
 	// я преопределяю фукции на свои которые инкрементят локальный счетчик
 	// переопределение возможо потому что я объявил функцию как переменную, в которой лежит функция
+
+	// This is a small check to verify that you are actually using supplied `DataSignerMd5` and
+	// `DataSignerCrc32` functions. These function are substituted by the ones that are incrementing
+	// some local counter. Substitution is possible due to the fact that functions are passed as
+	// variables.
+
 	var (
 		DataSignerSalt         string = "" // на сервере будет другое значение
 		OverheatLockCounter    uint32
@@ -102,7 +120,7 @@ func TestSigner(t *testing.T) {
 	}
 
 	inputData := []int{0, 1, 1, 2, 3, 5, 8}
-	//inputData := []int{0, 1}
+	// inputData := []int{0,1}
 
 	hashSignJobs := []job{
 		job(func(in, out chan interface{}) {

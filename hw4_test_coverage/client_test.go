@@ -333,7 +333,7 @@ func TestUnknownError(t *testing.T) {
 			OrderBy:    0,
 		},
 		IsError:     true,
-		ErrorString: "unknown error1",
+		ErrorString: "unknown error",
 	}
 
 	client := &SearchClient{

@@ -12,11 +12,6 @@ import (
 	"time"
 )
 
-const (
-	orderAsc = iota
-	orderDesc
-)
-
 var (
 	errTest = errors.New("testing")
 	client  = &http.Client{Timeout: time.Second}
