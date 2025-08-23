@@ -23,9 +23,9 @@ import (
 // тут вы пишете код
 // обращаю ваше внимание - в этом задании запрещены глобальные переменные
 
-func StartMyMicroservice(ctx context.Context, listenAddr string, ACLData string) error {
+func StartMyMicroservice(ctx context.Context, listenAddr string, aclData string) error {
 	var acl map[string][]string
-	err := json.Unmarshal([]byte(ACLData), &acl)
+	err := json.Unmarshal([]byte(aclData), &acl)
 	if err != nil {
 		return err
 	}
@@ -230,22 +230,27 @@ func (aSrv *AdminSrv) Logging(_ *Nothing, loggingServer Admin_LoggingServer) err
 	})
 	log.Println("Registered LoggingCallback")
 
-	for {
-		select {
-		case event := <-logsChannel:
+	// Wait for cancel, deregister callback, waif for goroutines, close channel
+	go func() {
+		<-loggingServer.Context().Done()
+		log.Println("Logging client is disconnected")
+		aSrv.deregisterLoggingCallback(callbackID)
+		wg.Wait()
+		close(logsChannel)
+	}()
+
+	for event := range logsChannel {
+		go func(event *Event) {
 			err := loggingServer.Send(event)
 			if err != nil {
 				log.Println("Error sending event:", err)
 			}
 			log.Printf("Sent event to client %q: %v", consumer, event)
-		case <-loggingServer.Context().Done():
-			log.Println("Logging client is disconnected")
-			aSrv.deregisterLoggingCallback(callbackID)
-			wg.Wait()
-			close(logsChannel)
-			return nil
-		}
+		}(event)
 	}
+	log.Println("Exiting 'process logs' coroutine since channel is closed")
+
+	return nil
 }
 
 func (aSrv *AdminSrv) registerStatisticsChannels(consumer string, channels *statisticsChannels) string {
@@ -283,7 +288,7 @@ func (aSrv *AdminSrv) updateStatistics(ctx context.Context, fullMethod string) {
 			// if we started to exit in main coroutine and thus we do not read from channel anymore and now channel is blocked
 			// we also should exit here in order not to write to closed channel and in order to close this coroutine in general
 			case <-channels.cancelChan:
-				log.Println("Exiting 'send to channel' coroutine since client is disconnected")
+				log.Println("Exiting 'send statistics to channel' coroutine since client is disconnected")
 
 			}
 		}(channels)
@@ -322,33 +327,48 @@ func (aSrv *AdminSrv) Statistics(interval *StatInterval, statisticsServer Admin_
 	statisticsDataByMethod := make(map[string]uint64)
 	statisticsDataByConsumer := make(map[string]uint64)
 
+	// Wait for cancel, deregister channel, waif for goroutines, close channel
+	go func() {
+		<-statisticsServer.Context().Done()
+		log.Println("Statistics client is disconnected")
+		aSrv.deregisterStatisticsChannels(channelsID)
+		channels.wg.Wait()
+		close(channels.dataChan)
+	}()
+
+	mu := new(sync.Mutex)
+	// Process statistics: read, update counters, send
 	for {
 		select {
-		case event := <-channels.dataChan:
+		case event, ok := <-channels.dataChan:
+			if !ok {
+				log.Println("Exiting 'process statistics' coroutine since channel is closed")
+				return nil
+			}
+			mu.Lock()
 			statisticsDataByMethod[event.methodName]++
 			statisticsDataByConsumer[event.consumer]++
+			mu.Unlock()
 
 		case <-timer.C:
-			statistics := &Stat{
-				Timestamp:  time.Now().Unix(),
-				ByMethod:   statisticsDataByMethod,
-				ByConsumer: statisticsDataByConsumer,
-			}
-			err := statisticsServer.Send(statistics)
-			if err != nil {
-				log.Println("Error sending statistics:", err)
-			}
-			log.Printf("Sent statistics to client %q: %v", consumer, statistics)
-			// use clear() in golang 1.21
-			statisticsDataByMethod = make(map[string]uint64)
-			statisticsDataByConsumer = make(map[string]uint64)
+			go func() {
+				mu.Lock()
+				statistics := &Stat{
+					Timestamp:  time.Now().Unix(),
+					ByMethod:   statisticsDataByMethod,
+					ByConsumer: statisticsDataByConsumer,
+				}
+				// could use clear() in golang 1.21
+				statisticsDataByMethod = make(map[string]uint64)
+				statisticsDataByConsumer = make(map[string]uint64)
+				mu.Unlock()
 
-		case <-statisticsServer.Context().Done():
-			log.Println("Statistics client is disconnected")
-			aSrv.deregisterStatisticsChannels(channelsID)
-			channels.wg.Wait()
-			close(channels.dataChan)
-			return nil
+				err := statisticsServer.Send(statistics)
+				if err != nil {
+					log.Println("Error sending statistics:", err)
+				}
+				log.Printf("Sent statistics to client %q: %v", consumer, statistics)
+			}()
 		}
 	}
 }
